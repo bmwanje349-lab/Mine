@@ -23,9 +23,11 @@ class SpatialAirProcessor : AudioProcessor {
     private var output = AudioProcessor.EMPTY_BUFFER
     private var floatBuffer = ByteBuffer.allocateDirect(0).order(ByteOrder.nativeOrder())
     private var ended = false
+    private var spatialAir = 60f
 
     fun setSpatialAir(percent: Float) {
-        if (handle != 0L) nativeSetAir(handle, percent.coerceIn(0f, 100f))
+        spatialAir = percent.coerceIn(0f, 100f)
+        if (handle != 0L) nativeSetAir(handle, spatialAir)
     }
 
     override fun configure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
@@ -56,14 +58,14 @@ class SpatialAirProcessor : AudioProcessor {
             val shorts = inputBuffer.slice().order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
             repeat(samples) { floatBuffer.putFloat(shorts.get().toFloat() / 32768f) }
             floatBuffer.flip()
+            inputBuffer.position(inputBuffer.limit())
             pcm = floatBuffer
         } else {
-            frames = inputBuffer.remaining() / (2 * Float.SIZE_BYTES)
-            pcm = inputBuffer
+            pcm = inputBuffer.slice().order(ByteOrder.nativeOrder())
+            frames = pcm.remaining() / (2 * Float.SIZE_BYTES)
+            inputBuffer.position(inputBuffer.limit())
         }
-        if (frames > 0 && handle != 0L && pcm.isDirect) {
-            nativeProcess(handle, pcm, if (pcm === inputBuffer) inputBuffer.position() else 0, frames)
-        }
+        if (frames > 0 && handle != 0L && pcm.isDirect) nativeProcess(handle, pcm, 0, frames)
         output = pcm
     }
 
@@ -78,6 +80,7 @@ class SpatialAirProcessor : AudioProcessor {
         ended = false
         if (handle != 0L) nativeDestroy(handle)
         handle = nativeCreate(sampleRate)
+        if (handle != 0L) nativeSetAir(handle, spatialAir)
     }
     override fun reset() {
         if (handle != 0L) nativeDestroy(handle)
