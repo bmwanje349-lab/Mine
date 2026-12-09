@@ -41,6 +41,7 @@ class MineRenderersFactory(context: android.content.Context, private val process
         DefaultAudioSink.Builder(context).setAudioProcessors(arrayOf(processor)).build()
 }
 
+@UnstableApi
 class MainActivity : ComponentActivity() {
     private lateinit var player: ExoPlayer
     private val spatial = SpatialAirProcessor()
