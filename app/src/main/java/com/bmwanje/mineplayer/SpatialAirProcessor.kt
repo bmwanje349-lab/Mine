@@ -2,10 +2,21 @@ package com.bmwanje.mineplayer
 
 import androidx.media3.common.C
 import androidx.media3.common.audio.AudioProcessor
+import androidx.media3.common.util.UnstableApi
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
-@androidx.media3.common.util.UnstableApi
+/** Shared setting survives processor flushes and audio-track reconfiguration. */
+object SpatialAirControl {
+    @Volatile var percent: Float = 60f
+    @Volatile var processor: SpatialAirProcessor? = null
+    fun set(value: Float) {
+        percent = value.coerceIn(0f, 100f)
+        processor?.setSpatialAir(percent)
+    }
+}
+
+@UnstableApi
 class SpatialAirProcessor : AudioProcessor {
     companion object {
         init { System.loadLibrary("mine_spatial_air") }
@@ -38,18 +49,20 @@ class SpatialAirProcessor : AudioProcessor {
         inputFormat = inputAudioFormat
         inputEncoding = inputAudioFormat.encoding
         sampleRate = inputAudioFormat.sampleRate
-        outputFormat = AudioProcessor.AudioFormat(inputAudioFormat.sampleRate, 2, C.ENCODING_PCM_FLOAT)
+        outputFormat = AudioProcessor.AudioFormat(sampleRate, 2, C.ENCODING_PCM_FLOAT)
         return outputFormat
     }
 
     override fun isActive(): Boolean = inputFormat != AudioProcessor.AudioFormat.NOT_SET
 
     override fun queueInput(inputBuffer: ByteBuffer) {
+        val inputBytes = inputBuffer.remaining()
+        if (inputBytes == 0) return
         val frames: Int
         val pcm: ByteBuffer
         if (inputEncoding == C.ENCODING_PCM_16BIT) {
-            val samples = inputBuffer.remaining() / Short.SIZE_BYTES
-            frames = samples / 2
+            frames = inputBytes / (2 * Short.SIZE_BYTES)
+            val samples = frames * 2
             val required = samples * Float.SIZE_BYTES
             if (floatBuffer.capacity() < required) {
                 floatBuffer = ByteBuffer.allocateDirect(required).order(ByteOrder.nativeOrder())
@@ -67,6 +80,7 @@ class SpatialAirProcessor : AudioProcessor {
         }
         if (frames > 0 && handle != 0L && pcm.isDirect) nativeProcess(handle, pcm, 0, frames)
         output = pcm
+        inputBuffer.position(inputBuffer.limit())
     }
 
     override fun getOutput(): ByteBuffer {
@@ -74,14 +88,17 @@ class SpatialAirProcessor : AudioProcessor {
         output = AudioProcessor.EMPTY_BUFFER
         return result
     }
+
     override fun queueEndOfStream() { ended = true }
     override fun isEnded(): Boolean = ended && output === AudioProcessor.EMPTY_BUFFER
+
     override fun flush() {
         ended = false
         if (handle != 0L) nativeDestroy(handle)
         handle = nativeCreate(sampleRate)
-        if (handle != 0L) nativeSetAir(handle, spatialAir)
+        if (handle != 0L) nativeSetAir(handle, SpatialAirControl.percent)
     }
+
     override fun reset() {
         if (handle != 0L) nativeDestroy(handle)
         handle = 0L

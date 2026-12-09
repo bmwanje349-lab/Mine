@@ -6,6 +6,7 @@ plugins {
 android {
     namespace = "com.bmwanje.mineplayer"
     compileSdk = 35
+    ndkVersion = "27.2.12479018"
     defaultConfig {
         applicationId = "com.bmwanje.mineplayer"
         minSdk = 26
@@ -32,4 +33,5 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("androidx.media3:media3-exoplayer:1.5.1")
     implementation("androidx.media3:media3-common:1.5.1")
+    implementation("androidx.media3:media3-session:1.5.1")
 }
