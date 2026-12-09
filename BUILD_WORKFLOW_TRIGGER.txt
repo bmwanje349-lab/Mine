@@ -1,1 +1,0 @@
-Trigger a fresh APK build from the latest android-player branch revision 9c7cb766.
