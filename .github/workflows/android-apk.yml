@@ -1,7 +1,7 @@
 name: Android APK
 'on':
   push:
-    branches: [android-player]
+    branches: [main, android-player]
   workflow_dispatch: {}
 permissions:
   contents: read
@@ -13,6 +13,8 @@ jobs:
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: android-player
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
