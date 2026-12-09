@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.22.1)
+project(mine_spatial_air)
+add_library(mine_spatial_air SHARED native-lib.cpp)
+find_library(log-lib log)
+target_link_libraries(mine_spatial_air ${log-lib})
+target_compile_features(mine_spatial_air PRIVATE cxx_std_17)
