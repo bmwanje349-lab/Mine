@@ -17,28 +17,56 @@ class SpatialAirProcessor : AudioProcessor {
 
     private var handle = 0L
     private var sampleRate = 48000
+    private var inputEncoding = C.ENCODING_INVALID
     private var inputFormat = AudioProcessor.AudioFormat.NOT_SET
+    private var outputFormat = AudioProcessor.AudioFormat.NOT_SET
     private var output = AudioProcessor.EMPTY_BUFFER
+    private var floatBuffer = ByteBuffer.allocateDirect(0).order(ByteOrder.nativeOrder())
     private var ended = false
 
-    fun setSpatialAir(percent: Float) { if (handle != 0L) nativeSetAir(handle, percent.coerceIn(0f, 100f)) }
+    fun setSpatialAir(percent: Float) {
+        if (handle != 0L) nativeSetAir(handle, percent.coerceIn(0f, 100f))
+    }
 
     override fun configure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
-        inputFormat = inputAudioFormat
-        if (inputAudioFormat.channelCount != 2 || inputAudioFormat.encoding != C.ENCODING_PCM_FLOAT) {
+        if (inputAudioFormat.channelCount != 2 ||
+            (inputAudioFormat.encoding != C.ENCODING_PCM_FLOAT && inputAudioFormat.encoding != C.ENCODING_PCM_16BIT)) {
             throw AudioProcessor.UnhandledAudioFormatException(inputAudioFormat)
         }
+        inputFormat = inputAudioFormat
+        inputEncoding = inputAudioFormat.encoding
         sampleRate = inputAudioFormat.sampleRate
-        return inputAudioFormat
+        outputFormat = AudioProcessor.AudioFormat(inputAudioFormat.sampleRate, 2, C.ENCODING_PCM_FLOAT)
+        return outputFormat
     }
+
     override fun isActive(): Boolean = inputFormat != AudioProcessor.AudioFormat.NOT_SET
+
     override fun queueInput(inputBuffer: ByteBuffer) {
-        val frames = inputBuffer.remaining() / (2 * Float.SIZE_BYTES)
-        if (frames > 0 && handle != 0L && inputBuffer.isDirect) {
-            nativeProcess(handle, inputBuffer, inputBuffer.position(), frames)
+        val frames: Int
+        val pcm: ByteBuffer
+        if (inputEncoding == C.ENCODING_PCM_16BIT) {
+            val samples = inputBuffer.remaining() / Short.SIZE_BYTES
+            frames = samples / 2
+            val required = samples * Float.SIZE_BYTES
+            if (floatBuffer.capacity() < required) {
+                floatBuffer = ByteBuffer.allocateDirect(required).order(ByteOrder.nativeOrder())
+            }
+            floatBuffer.clear()
+            val shorts = inputBuffer.slice().order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+            repeat(samples) { floatBuffer.putFloat(shorts.get().toFloat() / 32768f) }
+            floatBuffer.flip()
+            pcm = floatBuffer
+        } else {
+            frames = inputBuffer.remaining() / (2 * Float.SIZE_BYTES)
+            pcm = inputBuffer
         }
-        output = inputBuffer
+        if (frames > 0 && handle != 0L && pcm.isDirect) {
+            nativeProcess(handle, pcm, if (pcm === inputBuffer) inputBuffer.position() else 0, frames)
+        }
+        output = pcm
     }
+
     override fun getOutput(): ByteBuffer {
         val result = output
         output = AudioProcessor.EMPTY_BUFFER
@@ -55,7 +83,10 @@ class SpatialAirProcessor : AudioProcessor {
         if (handle != 0L) nativeDestroy(handle)
         handle = 0L
         inputFormat = AudioProcessor.AudioFormat.NOT_SET
+        outputFormat = AudioProcessor.AudioFormat.NOT_SET
+        inputEncoding = C.ENCODING_INVALID
         output = AudioProcessor.EMPTY_BUFFER
+        floatBuffer = ByteBuffer.allocateDirect(0).order(ByteOrder.nativeOrder())
         ended = false
     }
 }
