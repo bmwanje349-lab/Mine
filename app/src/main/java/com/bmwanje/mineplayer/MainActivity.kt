@@ -244,7 +244,7 @@ class MainActivity : ComponentActivity() {
         try {
             contentResolver.query(
                 collection, projection,
-                "${MediaStore.Audio.Media.IS_MUSIC} != 0 AND ${MediaStore.Audio.Media.DURATION} > 0",
+                "${MediaStore.Audio.Media.DURATION} > 0",
                 null, "${MediaStore.Audio.Media.TITLE} COLLATE NOCASE ASC"
             )?.use { cursor ->
                 val idCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
