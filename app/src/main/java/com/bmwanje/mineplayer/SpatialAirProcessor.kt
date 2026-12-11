@@ -33,6 +33,7 @@ class SpatialAirProcessor : AudioProcessor {
     private var outputFormat = AudioProcessor.AudioFormat.NOT_SET
     private var output = AudioProcessor.EMPTY_BUFFER
     private var floatBuffer = ByteBuffer.allocateDirect(0).order(ByteOrder.nativeOrder())
+    private var intOutputBuffer = ByteBuffer.allocateDirect(0).order(ByteOrder.LITTLE_ENDIAN)
     private var ended = false
     private var spatialAir = 60f
 
@@ -54,7 +55,9 @@ class SpatialAirProcessor : AudioProcessor {
         inputFormat = inputAudioFormat
         inputEncoding = inputAudioFormat.encoding
         sampleRate = inputAudioFormat.sampleRate
-        outputFormat = AudioProcessor.AudioFormat(sampleRate, 2, C.ENCODING_PCM_FLOAT)
+        // Preserve the decoder's PCM format. In particular, don't force every
+        // ordinary 16-bit song onto PCM_FLOAT AudioTrack output.
+        outputFormat = AudioProcessor.AudioFormat(sampleRate, 2, inputEncoding)
         return outputFormat
     }
 
@@ -76,14 +79,30 @@ class SpatialAirProcessor : AudioProcessor {
             val shorts = inputBuffer.slice().order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
             repeat(samples) { floatBuffer.putFloat(shorts.get().toFloat() / 32768f) }
             floatBuffer.flip()
+            if (frames > 0 && handle != 0L) nativeProcess(handle, floatBuffer, 0, frames)
+
+            // Convert the processed floats back to 16-bit PCM so the sink can
+            // use the device's broadly supported integer AudioTrack path.
+            val requiredOutput = samples * Short.SIZE_BYTES
+            if (intOutputBuffer.capacity() < requiredOutput) {
+                intOutputBuffer = ByteBuffer.allocateDirect(requiredOutput).order(ByteOrder.LITTLE_ENDIAN)
+            }
+            intOutputBuffer.clear()
+            val values = floatBuffer.asFloatBuffer()
+            repeat(samples) {
+                val value = values.get().coerceIn(-1f, 1f)
+                val scaled = (value * 32767f).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+                intOutputBuffer.putShort(scaled.toShort())
+            }
+            intOutputBuffer.flip()
             inputBuffer.position(inputBuffer.limit())
-            pcm = floatBuffer
+            pcm = intOutputBuffer
         } else {
             pcm = inputBuffer.slice().order(ByteOrder.nativeOrder())
             frames = pcm.remaining() / (2 * Float.SIZE_BYTES)
+            if (frames > 0 && handle != 0L && pcm.isDirect) nativeProcess(handle, pcm, 0, frames)
             inputBuffer.position(inputBuffer.limit())
         }
-        if (frames > 0 && handle != 0L && pcm.isDirect) nativeProcess(handle, pcm, 0, frames)
         output = pcm
         inputBuffer.position(inputBuffer.limit())
     }
@@ -112,6 +131,7 @@ class SpatialAirProcessor : AudioProcessor {
         inputEncoding = C.ENCODING_INVALID
         output = AudioProcessor.EMPTY_BUFFER
         floatBuffer = ByteBuffer.allocateDirect(0).order(ByteOrder.nativeOrder())
+        intOutputBuffer = ByteBuffer.allocateDirect(0).order(ByteOrder.LITTLE_ENDIAN)
         ended = false
     }
 }
