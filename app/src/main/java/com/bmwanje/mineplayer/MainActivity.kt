@@ -52,6 +52,7 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
@@ -99,6 +100,11 @@ class MainActivity : ComponentActivity() {
         override fun onMediaMetadataChanged(mediaMetadata: MediaMetadata) = updatePlaybackState()
         override fun onIsPlayingChanged(isPlaying: Boolean) = updatePlaybackState()
         override fun onPlaybackStateChanged(playbackState: Int) = updatePlaybackState()
+        override fun onPlayerError(error: PlaybackException) {
+            currentTitle = "Playback failed"
+            currentArtist = "${error.errorCodeName}: ${error.message ?: "Unsupported or unreadable audio"}"
+            playing = false
+        }
         override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) { shuffle = shuffleModeEnabled }
         override fun onRepeatModeChanged(mode: Int) { repeatMode = mode }
     }
