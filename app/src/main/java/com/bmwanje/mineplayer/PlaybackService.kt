@@ -16,7 +16,11 @@ class MineRenderersFactory(context: android.content.Context, processor: SpatialA
         context: android.content.Context,
         enableFloatOutput: Boolean,
         enableAudioOutputPlaybackParams: Boolean
-    ) = DefaultAudioSink.Builder(context).setAudioProcessors(arrayOf(spatialProcessor)).build()
+    ) = DefaultAudioSink.Builder(context)
+        .setAudioProcessors(arrayOf(spatialProcessor))
+        .setEnableFloatOutput(enableFloatOutput)
+        .setEnableAudioTrackPlaybackParams(enableAudioOutputPlaybackParams)
+        .build()
 }
 
 @UnstableApi
