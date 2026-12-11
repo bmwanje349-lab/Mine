@@ -42,9 +42,14 @@ class SpatialAirProcessor : AudioProcessor {
     }
 
     override fun configure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
+        // The spatial engine is stereo PCM only. Do not reject mono, multichannel,
+        // or uncommon PCM files: tell Media3 to bypass this processor for those tracks.
         if (inputAudioFormat.channelCount != 2 ||
             (inputAudioFormat.encoding != C.ENCODING_PCM_FLOAT && inputAudioFormat.encoding != C.ENCODING_PCM_16BIT)) {
-            throw AudioProcessor.UnhandledAudioFormatException(inputAudioFormat)
+            inputFormat = AudioProcessor.AudioFormat.NOT_SET
+            outputFormat = AudioProcessor.AudioFormat.NOT_SET
+            inputEncoding = C.ENCODING_INVALID
+            return AudioProcessor.AudioFormat.NOT_SET
         }
         inputFormat = inputAudioFormat
         inputEncoding = inputAudioFormat.encoding
